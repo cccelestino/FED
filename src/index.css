@@ -1,1 +1,131 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+
+  /* Verdes de la paleta institucional */
+  --color-ink-900: #0a1915; /* PANTONE 627 C */
+  --color-ink-800: #083a2e; /* PANTONE 546 C */
+  --color-ink-700: #05634f; /* transición entre 546 C y 7724 C */
+
+  /* Dorado equilibrado con el verde */
+  --color-gold-300: #e9d6a0;
+  --color-gold-400: #d6b565;
+  --color-gold-500: #c4a14f;
+  --color-gold-600: #a9842f;
+
+  /* El fondo lo pone la imagen; este color queda transparente */
+  --color-ivory: transparent;
+
+  /* Neutros fríos con tinte verdoso (más oscuros para leerse sobre el vidrio) */
+  --color-stone-50: #f6f8f7;
+  --color-stone-100: #eef1f0;
+  --color-stone-200: #dfe4e2;
+  --color-stone-300: #c6cecb;
+  --color-stone-400: #77847f;
+  --color-stone-500: #4f5c58;
+
+  --animate-rise: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-pop: pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes pop {
+    from { opacity: 0; transform: scale(0.6); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+/* ───────── Fondo difuminado ─────────
+   Guarda la imagen como public/fondo.png */
+html {
+  scroll-behavior: smooth;
+  background-color: #083a2e; /* PANTONE 546 C */
+}
+body {
+  margin: 0;
+  color: var(--color-ink-900);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: -4rem; /* evita bordes claros al difuminar */
+  z-index: -1;
+  background:
+    linear-gradient(180deg, rgba(10, 25, 21, 0.2), rgba(10, 25, 21, 0.45)),
+    url("/fondo.png") center / cover no-repeat;
+  filter: blur(12px);
+}
+
+/* ───────── Contenedor de vidrio líquido ───────── */
+main {
+  width: calc(100% - 1.5rem);
+  max-width: 64rem;
+  margin-block: 1.5rem;
+  border-radius: 1.75rem;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.3) 40%, rgba(255, 255, 255, 0.48) 100%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow:
+    0 30px 80px -30px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 48px rgba(255, 255, 255, 0.12);
+}
+
+/* Tarjetas, campos y botones claros: cristal translúcido */
+main .bg-white {
+  background-color: rgba(255, 255, 255, 0.62);
+}
+main .rounded-2xl.bg-white {
+  border-color: rgba(255, 255, 255, 0.7);
+  box-shadow:
+    0 10px 30px -14px rgba(10, 25, 21, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+main .bg-stone-50 {
+  background-color: rgba(255, 255, 255, 0.45);
+}
+
+/* Barra de progreso fija: desenfoca lo que pasa por debajo */
+main .sticky {
+  background-color: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+/* Ventana de acceso admin, también de vidrio */
+.fixed.inset-0 > .bg-white {
+  background-color: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* Barra superior: verde translúcido con filo en 7724 C → 339 C */
+header {
+  background-image: linear-gradient(90deg, rgba(10, 25, 21, 0.82), rgba(8, 58, 46, 0.78) 55%, rgba(10, 25, 21, 0.82));
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  border-width: 0 0 2px;
+  border-style: solid;
+  border-image: linear-gradient(90deg, #008f70, #10af85, #008f70) 1;
+}
+
+/* Detalles de marca */
+::selection { background: #10af85; color: #0a1915; }
+button:focus-visible { outline: 2px solid #10af85; outline-offset: 2px; }
+
+/* El dorado como texto necesita más profundidad para leerse sobre el vidrio */
+.text-gold-600 { color: #7a5a14; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
