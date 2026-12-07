@@ -43,9 +43,9 @@ const SECCIONES = [
 const PREGUNTAS = SECCIONES.flatMap((s) => s.preguntas);
 const PASOS = ["Sede", "Docente", ...SECCIONES.map((s) => s.corto), "Comentarios"];
 const SEDES = [
-  { nombre: "UTyPSG", icono: Building2 },
-  { nombre: "Extensión El Paraíso", icono: MapPin },
-  { nombre: "Bachillerato", icono: School },
+  { nombre: "UTyPSG Tlacotepec", icono: Building2 },
+  { nombre: "UTyPSG Extensión El Paraíso", icono: MapPin },
+  { nombre: "UTyPSG Bachillerato", icono: School },
 ];
 const NOMBRES_SEDES = SEDES.map((x) => x.nombre);
 const ESCALA = ["Totalmente en desacuerdo", "En desacuerdo", "Neutral", "De acuerdo", "Totalmente de acuerdo"];
