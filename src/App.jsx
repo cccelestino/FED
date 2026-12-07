@@ -4,6 +4,7 @@ import {
   GraduationCap, Lock, LogOut, X, Loader2, CheckCircle2, AlertCircle, RefreshCw,
   Download, Search, MessageSquare, Users, Star, Trophy, BookOpen, Lightbulb,
   ClipboardCheck, ChevronLeft, ChevronRight, Plus, Trash2, Send, BarChart3, Check,
+  Building2, MapPin, School,
 } from "lucide-react";
 
 /* ───────── Supabase ───────── */
@@ -40,7 +41,13 @@ const SECCIONES = [
   ]},
 ];
 const PREGUNTAS = SECCIONES.flatMap((s) => s.preguntas);
-const PASOS = ["Docente", ...SECCIONES.map((s) => s.corto), "Comentarios"];
+const PASOS = ["Sede", "Docente", ...SECCIONES.map((s) => s.corto), "Comentarios"];
+const SEDES = [
+  { nombre: "UTyPSG", icono: Building2 },
+  { nombre: "Extensión El Paraíso", icono: MapPin },
+  { nombre: "Bachillerato", icono: School },
+];
+const NOMBRES_SEDES = SEDES.map((x) => x.nombre);
 const ESCALA = ["Totalmente en desacuerdo", "En desacuerdo", "Neutral", "De acuerdo", "Totalmente de acuerdo"];
 
 /* ───────── Utilidades ───────── */
@@ -74,9 +81,9 @@ function contarTerminos(textos, limite = 15) {
 }
 
 function exportarCSV(filas) {
-  const cab = ["id", "fecha", "docente", ...PREGUNTAS.map(([k]) => k), "promedio", "comentario_positivo", "comentario_sugerencia"];
+  const cab = ["id", "fecha", "sede", "docente", ...PREGUNTAS.map(([k]) => k), "promedio", "comentario_positivo", "comentario_sugerencia"];
   const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const lineas = filas.map((f) => [f.id, f.created_at, f.docente, ...PREGUNTAS.map(([k]) => f.respuestas?.[k] ?? ""),
+  const lineas = filas.map((f) => [f.id, f.created_at, f.sede, f.docente, ...PREGUNTAS.map(([k]) => f.respuestas?.[k] ?? ""),
     f.promedio_individual, f.comentario_positivo, f.comentario_sugerencia].map(esc).join(","));
   const blob = new Blob(["\uFEFF" + [cab.join(","), ...lineas].join("\n")], { type: "text/csv;charset=utf-8;" });
   const a = document.createElement("a");
@@ -202,6 +209,7 @@ function Pregunta({ id, texto, valor, onChange }) {
 /* ───────── Formulario de estudiantes (asistente) ───────── */
 function Formulario() {
   const [paso, setPaso] = useState(0);
+  const [sede, setSede] = useState("");
   const [docentes, setDocentes] = useState(null);
   const [errDoc, setErrDoc] = useState("");
   const [docente, setDocente] = useState("");
@@ -214,20 +222,32 @@ function Formulario() {
   const [listo, setListo] = useState(false);
 
   useEffect(() => {
-    supabase.from("docentes").select("id,nombre").eq("activo", true).order("nombre").then(({ data, error }) => {
+    if (!sede) return;
+    let vigente = true;
+    setDocentes(null); setErrDoc("");
+    supabase.from("docentes").select("id,nombre").eq("activo", true).eq("sede", sede).order("nombre").then(({ data, error }) => {
+      if (!vigente) return;
       if (error) setErrDoc("No se pudo cargar la lista de docentes.");
       setDocentes(data || []);
     });
-  }, []);
+    return () => { vigente = false; };
+  }, [sede]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: "smooth" }); }, [paso, listo]);
 
-  const total = 1 + PREGUNTAS.length;
-  const hechas = (docente ? 1 : 0) + Object.keys(resp).length;
+  const ULTIMO = PASOS.length - 1;
+  const total = 2 + PREGUNTAS.length;
+  const hechas = (sede ? 1 : 0) + (docente ? 1 : 0) + Object.keys(resp).length;
   const pct = Math.round((hechas / total) * 100);
-  const seccion = paso >= 1 && paso <= 4 ? SECCIONES[paso - 1] : null;
+  const seccion = paso >= 2 && paso < ULTIMO ? SECCIONES[paso - 2] : null;
+  const IconoSeccion = seccion?.icono;
   const faltan = seccion ? seccion.preguntas.filter(([k]) => !resp[k]).length : 0;
-  const puedeAvanzar = paso === 0 ? !!docente : seccion ? faltan === 0 : true;
+  const puedeAvanzar = paso === 0 ? !!sede : paso === 1 ? !!docente : seccion ? faltan === 0 : true;
+  const pista = paso === 0 && !sede ? "Elige una sede para continuar"
+    : paso === 1 && !docente ? "Elige a un docente para continuar"
+    : faltan === 1 ? "Falta 1 pregunta" : faltan > 1 ? `Faltan ${faltan} preguntas` : "";
   const promedio = prom(Object.values(resp));
+
+  const elegirSede = (x) => { if (x === sede) return; setSede(x); setDocente(""); setBusq(""); };
 
   const responder = (k, n) => {
     setResp((r) => ({ ...r, [k]: n }));
@@ -238,6 +258,7 @@ function Formulario() {
   const enviar = async () => {
     setEnviando(true); setError("");
     const { error } = await supabase.from(TABLA).insert([{
+      sede,
       docente,
       respuestas: resp,
       promedio_individual: Number(promedio.toFixed(2)),
@@ -249,9 +270,10 @@ function Formulario() {
     else setListo(true);
   };
 
+  // Conserva la sede para evaluar a otro docente sin repetir el primer paso
   const reiniciar = () => {
     setDocente(""); setBusq(""); setResp({}); setPositivo(""); setSugerencia("");
-    setPaso(0); setListo(false); setError("");
+    setPaso(1); setListo(false); setError("");
   };
 
   if (listo) {
@@ -261,16 +283,18 @@ function Formulario() {
           <Check className="h-10 w-10 text-gold-600" strokeWidth={2.5} />
         </div>
         <h2 className="mt-6 font-display text-3xl">Gracias por tu opinión</h2>
-        <p className="mt-2 text-stone-500">Tu evaluación de <span className="font-medium text-ink-900">{docente}</span> se envió de forma anónima.</p>
-        <button onClick={reiniciar} className="mt-8 rounded-xl bg-ink-900 px-6 py-3 font-medium text-white transition hover:bg-ink-700">
+        <p className="mt-2 text-stone-500">Tu evaluación de <span className="font-medium text-ink-900">{docente}</span> ({sede}) se envió de forma anónima.</p>
+        <button onClick={reiniciar} className="mt-8 w-full rounded-xl bg-ink-900 px-6 py-3 font-medium text-white transition hover:bg-ink-700">
           Evaluar a otro docente
+        </button>
+        <button onClick={() => { reiniciar(); setPaso(0); }} className="mt-3 w-full rounded-xl px-6 py-2.5 text-sm text-stone-500 transition hover:text-ink-900">
+          Cambiar de sede
         </button>
       </div>
     );
   }
 
   const lista = (docentes || []).filter((d) => norm(d.nombre).includes(norm(busq)));
-  const IconoSeccion = seccion?.icono;
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -305,7 +329,33 @@ function Formulario() {
       <div key={paso} className="animate-rise space-y-4">
         {paso === 0 && (
           <>
-            <h2 className="font-display text-2xl">¿A qué docente quieres evaluar?</h2>
+            <h2 className="font-display text-2xl">¿Desde qué sede evalúas?</h2>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {SEDES.map(({ nombre, icono: Icono }) => {
+                const sel = sede === nombre;
+                return (
+                  <button key={nombre} onClick={() => elegirSede(nombre)}
+                    className={`relative flex items-center gap-4 rounded-2xl border p-5 text-left transition-all duration-200 sm:flex-col sm:p-6 sm:text-center ${sel
+                      ? "-translate-y-0.5 border-gold-500 bg-gold-500/10 shadow-md ring-2 ring-gold-500/40"
+                      : "border-stone-200 bg-white hover:-translate-y-0.5 hover:border-gold-400 hover:shadow-md"}`}>
+                    <span className={`grid h-14 w-14 shrink-0 place-items-center rounded-2xl transition-colors ${sel ? "bg-gold-500 text-ink-900" : "bg-ink-900 text-gold-300"}`}>
+                      <Icono className="h-7 w-7" />
+                    </span>
+                    <span className="flex-1 font-display text-lg leading-tight">{nombre}</span>
+                    {sel && <CheckCircle2 className="h-5 w-5 shrink-0 text-gold-600 sm:absolute sm:right-3 sm:top-3" />}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {paso === 1 && (
+          <>
+            <div>
+              <h2 className="font-display text-2xl">¿A qué docente quieres evaluar?</h2>
+              <p className="mt-1 text-sm text-stone-500">Sede: <span className="font-medium text-ink-900">{sede}</span></p>
+            </div>
             <div className="relative">
               <Search className="absolute left-4 top-3 h-4 w-4 text-stone-400" />
               <input value={busq} onChange={(e) => setBusq(e.target.value)} placeholder="Buscar por nombre" className={`${input} pl-10`} />
@@ -315,7 +365,7 @@ function Formulario() {
               <div className="grid gap-3 sm:grid-cols-2">{[0, 1, 2, 3].map((i) => <div key={i} className="h-[74px] animate-pulse rounded-xl bg-stone-200/70" />)}</div>
             ) : !lista.length ? (
               <p className="rounded-xl border border-dashed border-stone-300 p-8 text-center text-stone-500">
-                {docentes.length ? "Ningún docente coincide con tu búsqueda." : "Aún no hay docentes disponibles para evaluar."}
+                {docentes.length ? "Ningún docente coincide con tu búsqueda." : "Aún no hay docentes registrados en esta sede."}
               </p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -352,7 +402,7 @@ function Formulario() {
           </>
         )}
 
-        {paso === 5 && (
+        {paso === ULTIMO && (
           <>
             <h2 className="font-display text-2xl">Cuéntanos un poco más <span className="text-base text-stone-400">(opcional)</span></h2>
             <div className={`${card} space-y-5 p-5`}>
@@ -367,7 +417,7 @@ function Formulario() {
             </div>
             <div className="flex items-center justify-between rounded-2xl bg-gradient-to-br from-ink-900 to-ink-700 p-5 text-white">
               <div>
-                <p className="text-xs uppercase tracking-widest text-white/50">Resumen</p>
+                <p className="text-xs uppercase tracking-widest text-white/50">Resumen · {sede}</p>
                 <p className="mt-1 font-display text-lg">{docente}</p>
               </div>
               <div className="text-right">
@@ -380,26 +430,27 @@ function Formulario() {
         )}
       </div>
 
-      <div className="mt-8 flex items-center justify-between gap-3">
-        <button onClick={() => setPaso(paso - 1)} disabled={paso === 0}
-          className="flex items-center gap-1.5 rounded-xl px-4 py-3 text-sm font-medium text-stone-500 transition hover:bg-stone-200/60 disabled:invisible">
-          <ChevronLeft className="h-4 w-4" /> Anterior
-        </button>
-        {paso < 5 ? (
-          <div className="flex items-center gap-3">
-            {seccion && faltan > 0 && <span className="hidden text-xs text-stone-400 sm:block">{faltan === 1 ? "Falta 1 pregunta" : `Faltan ${faltan} preguntas`}</span>}
+      {/* Barra de acciones siempre visible (también en móvil) */}
+      <div className="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 mt-8 rounded-2xl border border-white/70 bg-white/80 p-3 shadow-[0_10px_30px_-12px_rgba(10,25,21,0.45)] backdrop-blur-xl">
+        {pista && paso < ULTIMO && <p className="mb-2 text-center text-xs text-stone-500">{pista}</p>}
+        <div className="flex items-center gap-3">
+          <button onClick={() => setPaso(paso - 1)} disabled={paso === 0}
+            className="flex items-center gap-1.5 rounded-xl px-4 py-3 text-sm font-medium text-stone-500 transition hover:bg-stone-200/60 disabled:hidden">
+            <ChevronLeft className="h-4 w-4" /> Anterior
+          </button>
+          {paso < ULTIMO ? (
             <button onClick={() => setPaso(paso + 1)} disabled={!puedeAvanzar}
-              className="flex items-center gap-1.5 rounded-xl bg-ink-900 px-6 py-3 font-medium text-white transition hover:bg-ink-700 disabled:cursor-not-allowed disabled:opacity-40">
+              className="ml-auto flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-ink-900 px-6 py-3 font-medium text-white transition hover:bg-ink-700 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none">
               Siguiente <ChevronRight className="h-4 w-4" />
             </button>
-          </div>
-        ) : (
-          <button onClick={enviar} disabled={enviando}
-            className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold-400 to-gold-600 px-7 py-3 font-semibold text-ink-900 shadow-lg shadow-gold-500/30 transition hover:brightness-105 disabled:opacity-60">
-            {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            {enviando ? "Enviando…" : "Enviar evaluación"}
-          </button>
-        )}
+          ) : (
+            <button onClick={enviar} disabled={enviando}
+              className="ml-auto flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-400 to-gold-600 px-7 py-3 font-semibold text-ink-900 shadow-lg shadow-gold-500/30 transition hover:brightness-105 disabled:opacity-60 sm:flex-none">
+              {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              {enviando ? "Enviando…" : "Enviar evaluación"}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -412,6 +463,7 @@ function Panel() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [vista, setVista] = useState("resultados");
+  const [sede, setSede] = useState("");
   const [docente, setDocente] = useState("");
 
   const cargar = async () => {
@@ -449,7 +501,7 @@ function Panel() {
       {cargando && !datos.length && !docentes.length ? (
         <div className="flex justify-center py-24"><Loader2 className="h-6 w-6 animate-spin text-gold-600" /></div>
       ) : vista === "resultados" ? (
-        <Resultados datos={datos} docentes={docentes} docente={docente} setDocente={setDocente} cargar={cargar} cargando={cargando} />
+        <Resultados datos={datos} docentes={docentes} sede={sede} setSede={setSede} docente={docente} setDocente={setDocente} cargar={cargar} cargando={cargando} />
       ) : (
         <GestionDocentes docentes={docentes} datos={datos} onCambio={cargar} />
       )}
@@ -457,10 +509,11 @@ function Panel() {
   );
 }
 
-function Resultados({ datos, docentes, docente, setDocente, cargar, cargando }) {
+function Resultados({ datos, docentes, sede, setSede, docente, setDocente, cargar, cargando }) {
   const [busqueda, setBusqueda] = useState("");
-  const nombres = useMemo(() => [...new Set([...docentes.map((d) => d.nombre), ...datos.map((d) => d.docente)])].sort(), [docentes, datos]);
-  const filtrados = useMemo(() => datos.filter((d) => !docente || d.docente === docente), [datos, docente]);
+  const deSede = useMemo(() => datos.filter((d) => !sede || d.sede === sede), [datos, sede]);
+  const nombres = useMemo(() => [...new Set([...docentes.filter((d) => !sede || d.sede === sede).map((d) => d.nombre), ...deSede.map((d) => d.docente)])].sort(), [docentes, deSede, sede]);
+  const filtrados = useMemo(() => deSede.filter((d) => !docente || d.docente === docente), [deSede, docente]);
 
   const todas = useMemo(() => filtrados.flatMap((d) => PREGUNTAS.map(([k]) => d.respuestas?.[k]).filter(Boolean)), [filtrados]);
   const global = useMemo(() => moda(todas), [todas]);
@@ -480,9 +533,9 @@ function Resultados({ datos, docentes, docente, setDocente, cargar, cargando }) 
 
   const ranking = useMemo(() => {
     const g = {};
-    datos.forEach((d) => { (g[d.docente] ||= []).push(Number(d.promedio_individual)); });
-    return Object.entries(g).map(([nombre, v]) => ({ nombre, n: v.length, promedio: prom(v) })).sort((a, b) => b.promedio - a.promedio);
-  }, [datos]);
+    deSede.forEach((d) => { (g[`${d.sede}|${d.docente}`] ||= { nombre: d.docente, sede: d.sede, v: [] }).v.push(Number(d.promedio_individual)); });
+    return Object.values(g).map((x) => ({ nombre: x.nombre, sede: x.sede, n: x.v.length, promedio: prom(x.v) })).sort((a, b) => b.promedio - a.promedio);
+  }, [deSede]);
 
   const positivos = useMemo(() => contarTerminos(filtrados.map((d) => d.comentario_positivo)), [filtrados]);
   const sugerencias = useMemo(() => contarTerminos(filtrados.map((d) => d.comentario_sugerencia)), [filtrados]);
@@ -495,8 +548,12 @@ function Resultados({ datos, docentes, docente, setDocente, cargar, cargando }) 
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
+        <select className={`${input} !w-auto min-w-48`} value={sede} onChange={(e) => { setSede(e.target.value); setDocente(""); }}>
+          <option value="">Todas las sedes</option>
+          {NOMBRES_SEDES.map((x) => <option key={x}>{x}</option>)}
+        </select>
         <select className={`${input} !w-auto min-w-64`} value={docente} onChange={(e) => setDocente(e.target.value)}>
-          <option value="">Consolidado global</option>
+          <option value="">Todos los docentes</option>
           {nombres.map((n) => <option key={n}>{n}</option>)}
         </select>
         <div className="ml-auto flex gap-2">
@@ -559,11 +616,11 @@ function Resultados({ datos, docentes, docente, setDocente, cargar, cargando }) 
             <p className="mb-4 text-sm text-stone-500">Haz clic en un docente para ver su detalle.</p>
             <div className="space-y-2">
               {ranking.map((r, i) => (
-                <button key={r.nombre} onClick={() => setDocente(docente === r.nombre ? "" : r.nombre)}
-                  className={`flex w-full items-center gap-4 rounded-xl p-3 text-left transition ${docente === r.nombre ? "bg-gold-500/10 ring-1 ring-gold-500/40" : "hover:bg-stone-50"}`}>
+                <button key={`${r.sede}|${r.nombre}`} onClick={() => { if (docente === r.nombre && sede === r.sede) setDocente(""); else { setSede(r.sede); setDocente(r.nombre); } }}
+                  className={`flex w-full items-center gap-4 rounded-xl p-3 text-left transition ${docente === r.nombre && (!sede || sede === r.sede) ? "bg-gold-500/10 ring-1 ring-gold-500/40" : "hover:bg-stone-50"}`}>
                   <span className="w-6 text-center font-display text-lg text-gold-600">{i + 1}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{r.nombre}</span>
+                    <span className="block truncate text-sm font-medium">{r.nombre}{!sede && <span className="ml-2 text-xs font-normal text-stone-400">{r.sede}</span>}</span>
                     <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-stone-100">
                       <span className="block h-full rounded-full bg-ink-800 transition-all duration-700" style={{ width: `${(r.promedio / 5) * 100}%` }} />
                     </span>
@@ -613,7 +670,7 @@ function Resultados({ datos, docentes, docente, setDocente, cargar, cargando }) 
             <ul className="space-y-3">
               {comentarios.map((d) => (
                 <li key={d.id} className="rounded-xl bg-stone-50 p-4 text-sm">
-                  <p className="mb-2 text-xs text-stone-400">{d.docente} · {new Date(d.created_at).toLocaleDateString("es-MX")}</p>
+                  <p className="mb-2 text-xs text-stone-400">{d.docente} · {d.sede} · {new Date(d.created_at).toLocaleDateString("es-MX")}</p>
                   {d.comentario_positivo && <p><span className="font-semibold text-gold-600">Positivo:</span> {d.comentario_positivo}</p>}
                   {d.comentario_sugerencia && <p className="mt-1"><span className="font-semibold text-ink-700">Sugerencia:</span> {d.comentario_sugerencia}</p>}
                 </li>
@@ -630,6 +687,8 @@ function Resultados({ datos, docentes, docente, setDocente, cargar, cargando }) 
 /* ───────── Gestión de docentes ───────── */
 function GestionDocentes({ docentes, datos, onCambio }) {
   const [nombre, setNombre] = useState("");
+  const [sede, setSede] = useState(NOMBRES_SEDES[0]);
+  const [ver, setVer] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [err, setErr] = useState("");
 
@@ -637,9 +696,9 @@ function GestionDocentes({ docentes, datos, onCambio }) {
     const n = nombre.trim().replace(/\s+/g, " ");
     if (n.length < 2) return;
     setGuardando(true); setErr("");
-    const { error } = await supabase.from("docentes").insert([{ nombre: n }]);
+    const { error } = await supabase.from("docentes").insert([{ nombre: n, sede }]);
     setGuardando(false);
-    if (error) setErr(error.code === "23505" ? "Ese docente ya está registrado." : "No se pudo guardar: " + error.message);
+    if (error) setErr(error.code === "23505" ? "Ese docente ya está registrado en esa sede." : "No se pudo guardar: " + error.message);
     else { setNombre(""); onCambio(); }
   };
   const alternar = async (d) => {
@@ -659,6 +718,9 @@ function GestionDocentes({ docentes, datos, onCambio }) {
         <div className="flex flex-col gap-3 sm:flex-row">
           <input value={nombre} onChange={(e) => setNombre(e.target.value)} onKeyDown={(e) => e.key === "Enter" && agregar()}
             placeholder="Nombre completo del docente" className={input} />
+          <select value={sede} onChange={(e) => setSede(e.target.value)} aria-label="Sede" className={`${input} sm:!w-56`}>
+            {NOMBRES_SEDES.map((x) => <option key={x}>{x}</option>)}
+          </select>
           <button onClick={agregar} disabled={guardando || nombre.trim().length < 2}
             className="flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold-400 to-gold-600 px-6 py-2.5 font-semibold text-ink-900 transition hover:brightness-105 disabled:opacity-50">
             {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Agregar
@@ -667,16 +729,25 @@ function GestionDocentes({ docentes, datos, onCambio }) {
         {err && <p className="mt-3 flex items-center gap-1.5 text-sm text-red-600"><AlertCircle className="h-4 w-4" />{err}</p>}
       </section>
 
+      <div className="flex flex-wrap gap-2">
+        {["", ...NOMBRES_SEDES].map((x) => (
+          <button key={x} onClick={() => setVer(x)}
+            className={`rounded-full px-4 py-1.5 text-sm transition ${ver === x ? "bg-ink-900 text-white" : "bg-white text-stone-500 hover:text-ink-900"}`}>
+            {x || "Todas"} <span className="opacity-60">{docentes.filter((d) => !x || d.sede === x).length}</span>
+          </button>
+        ))}
+      </div>
+
       <section className={`${card} divide-y divide-stone-100`}>
         {!docentes.length && <p className="p-10 text-center text-stone-500">Aún no hay docentes. Agrega el primero para que los estudiantes puedan evaluarlo.</p>}
-        {docentes.map((d) => {
-          const mios = datos.filter((x) => x.docente === d.nombre);
+        {docentes.filter((d) => !ver || d.sede === ver).map((d) => {
+          const mios = datos.filter((x) => x.docente === d.nombre && x.sede === d.sede);
           return (
             <div key={d.id} className="flex flex-wrap items-center gap-4 p-4">
               <span className={`grid h-11 w-11 place-items-center rounded-full font-display text-sm font-semibold ${d.activo ? "bg-ink-900 text-gold-300" : "bg-stone-200 text-stone-400"}`}>{iniciales(d.nombre)}</span>
               <div className="min-w-0 flex-1">
                 <p className={`truncate font-medium ${d.activo ? "" : "text-stone-400"}`}>{d.nombre}</p>
-                <p className="text-xs text-stone-400">{mios.length} evaluaciones{mios.length ? ` · promedio ${prom(mios.map((x) => Number(x.promedio_individual))).toFixed(2)}` : ""}</p>
+                <p className="text-xs text-stone-400">{d.sede} · {mios.length} evaluaciones{mios.length ? ` · promedio ${prom(mios.map((x) => Number(x.promedio_individual))).toFixed(2)}` : ""}</p>
               </div>
               <button onClick={() => alternar(d)} role="switch" aria-checked={d.activo} aria-label={`Visible para estudiantes: ${d.nombre}`}
                 className={`flex items-center gap-2 text-xs ${d.activo ? "text-gold-600" : "text-stone-400"}`}>
